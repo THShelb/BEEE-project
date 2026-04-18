@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Voltage Level Selection System - Master Simulation</title>
+    <style>
+        :root {
+            --bg: #0b0b11;
+            --panel: #16161e;
+            --text: #cdd6f4;
+            --wire: #7f849c;
+            --core: #45475a;
+            --ac-color: #f38ba8;
+            --rect-color: #89b4fa;
+            --filt-color: #f9e2af;
+            --dc-color: #a6e3a1;
+            --fail-color: #f38ba8;
+        }
+
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: var(--bg); color: var(--text); margin: 0; padding: 20px; display: flex; justify-content: center; }
+        .container { background-color: var(--panel); padding: 25px; border-radius: 16px; width: 100%; max-width: 1000px; box-shadow: 0 20px 50px rgba(0,0,0,0.7); border: 1px solid #313244; }
+        
+        h2 { text-align: center; margin: 0; color: #fff; letter-spacing: 1px; }
+        .subtitle { text-align: center; color: #7f849c; font-size: 0.9rem; margin-bottom: 25px; }
+
+        .dashboard { display: grid; grid-template-columns: 1.2fr 1.2fr 1fr; gap: 20px; margin-bottom: 20px; }
+        .control-panel { background: #1e1e2e; padding: 18px; border-radius: 10px; border: 1px solid #313244; }
+        .control-panel h3 { margin: 0 0 15px 0; font-size: 0.85rem; color: #9399b2; text-transform: uppercase; border-bottom: 1px solid #313244; padding-bottom: 5px; }
+        
+        .input-group { margin-bottom: 15px; }
+        label { font-size: 0.8rem; font-weight: bold; display: flex; justify-content: space-between; margin-bottom: 6px; }
+        select, input[type="range"] { width: 100%; padding: 8px; background: #11111b; color: #fff; border: 1px solid #45475a; border-radius: 6px; cursor: pointer; }
+        
+        .checkbox-group { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+        .checkbox-label { display: flex; align-items: center; gap: 10px; font-size: 0.85rem; cursor: pointer; }
+
+        .stat-box { display: flex; flex-direction: column; justify-content: center; align-items: center; background: #11111b; padding: 20px; border-radius: 10px; border: 2px solid #313244; text-align: center; }
+        .stat-val { font-size: 2.2rem; font-weight: bold; margin-top: 5px; transition: color 0.3s; }
+        .status-text { font-size: 0.9rem; font-weight: bold; margin-top: 8px; text-transform: uppercase; }
+
+        canvas { background: #000; border: 2px solid #313244; border-radius: 10px; display: block; width: 100%; margin-bottom: 15px; }
+        canvas {
+    box-shadow: inset 0 0 20px rgba(0,0,0,0.8);
+}
+
+.glow-ac { filter: drop-shadow(0 0 6px #f38ba8); }
+.glow-rect { filter: drop-shadow(0 0 6px #89b4fa); }
+.glow-dc { filter: drop-shadow(0 0 6px #a6e3a1); }  
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Voltage Level Selection System</h2>
+    <p class="subtitle">Full Pipeline: Step-Down → Rectification → Filtering → Linear Regulation</p>
+
+    <div class="dashboard">
+        <div class="control-panel">
+            <h3>Component Tuning</h3>
+            <div class="input-group">
+                <label><span>Primary Turns (Np):</span> <span id="lbl-np">1000</span></label>
+                <input type="range" id="in-np" min="500" max="2000" step="50" value="1000">
+            </div>
+            <div class="input-group">
+                <label><span>Secondary Turns (Ns):</span> <span id="lbl-ns">60</span></label>
+                <input type="range" id="in-ns" min="10" max="250" step="5" value="60">
+            </div>
+            <div class="input-group">
+                <label><span>Filter Capacitor:</span> <span id="lbl-cap">470 µF</span></label>
+                <input type="range" id="in-cap" min="10" max="2200" step="10" value="470">
+            </div>
+        </div>
+
+        <div class="control-panel">
+            <h3>Load & Analysis</h3>
+            <div class="input-group">
+                <label><span>Target Device:</span></label>
+                <select id="in-device">
+                    <option value="5">Smartphone (5V DC)</option>
+                    <option value="12" selected>Wi-Fi Router (12V DC)</option>
+                    <option value="19">Laptop (19V DC)</option>
+                </select>
+            </div>
+            <div class="checkbox-group">
+                <label style="color: var(--rect-color);" class="checkbox-label"><input type="checkbox" id="chk-rect" checked> View Rectified AC</label>
+                <label style="color: var(--filt-color);" class="checkbox-label"><input type="checkbox" id="chk-filt" checked> View Ripple Wave</label>
+                <label style="color: var(--dc-color);" class="checkbox-label"><input type="checkbox" id="chk-dc" checked> View Final DC</label>
+            </div>
+        </div>
+
+        <div class="stat-box" id="status-box">
+            <div style="color: #9399b2; font-size: 0.85rem;">System Output (Vout)</div>
+            <div class="stat-val" id="out-dc">12.0 V</div>
+            <div class="status-text" id="out-status">OPTIMAL</div>
+            <div style="font-size: 0.8rem; color: #585b70; margin-top: 12px;">Ripple: <span id="out-ripple">0.00V</span></div>
+        </div>
+    </div>
+
+    <canvas id="circuit-canvas" width="950" height="320"></canvas>
+    
+    <canvas id="scope-canvas" width="950" height="220"></canvas>
+
+<div style="margin-top:10px; display:flex; gap:10px;">
+
+<div style="flex:1; background:#0b0b14; padding:10px; border:1px solid #2f3450; border-radius:8px;">
+<b>Probe Readings</b><br>
+Primary: <span id="probe-p">--</span><br>
+Secondary: <span id="probe-s">--</span><br>
+Rectified: <span id="probe-r">--</span><br>
+Final DC: <span id="probe-d">--</span>
+</div>
+
+<div style="flex:1; background:#0b0b14; padding:10px; border:1px solid #2f3450; border-radius:8px;">
+<b>Oscilloscope</b><br>
+Peak: <span id="scope-peak">--</span><br>
+Ripple: <span id="scope-ripple">--</span><br>
+Mode: <span id="scope-mode">ALL</span>
+</div>
+
+</div>
+
+</div>
+</div>
+
+<script>
+    const probeNodes = {
+    primary:   {x:114, y:150},   // AC wire node
+    secondary: {x:184, y:150},   // after transformer
+    rect:      {x:280, y:160},   // bridge output center
+    dc:        {x:760, y:110}    // device input dot
+};
+let activeProbe = null;
+    const inNp = document.getElementById('in-np'), inNs = document.getElementById('in-ns'), inCap = document.getElementById('in-cap'), inDevice = document.getElementById('in-device');
+    const chkRect = document.getElementById('chk-rect'), chkFilt = document.getElementById('chk-filt'), chkDc = document.getElementById('chk-dc');
+    const lblNp = document.getElementById('lbl-np'), lblNs = document.getElementById('lbl-ns'), lblCap = document.getElementById('lbl-cap'), outDc = document.getElementById('out-dc'), outStatus = document.getElementById('out-status'), outRipple = document.getElementById('out-ripple'), statusBox = document.getElementById('status-box');
+    const ctxCirc = document.getElementById('circuit-canvas').getContext('2d'), ctxScope = document.getElementById('scope-canvas').getContext('2d');
+    const canvas = document.getElementById("circuit-canvas");
+
+canvas.onclick = function(e){
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+
+    activeProbe = null;
+
+    for(let key in probeNodes){
+        let n = probeNodes[key];
+        let dx = mx - n.x;
+        let dy = my - n.y;
+
+        if(Math.sqrt(dx*dx + dy*dy) < 20){
+            activeProbe = key;
+        }
+    }
+};
+    const colors = { wire: "#7f849c", core: "#45475a", ac: "#f38ba8", rect: "#89b4fa", filt: "#f9e2af", dc: "#a6e3a1", fail: "#f38ba8" };
+    let time = 0;
+
+    function loop() {
+        // Physics Engine Logic
+        const Vp_peak = 339; // 240V RMS peak
+        const Np = parseFloat(inNp.value), Ns = parseFloat(inNs.value), capUf = parseFloat(inCap.value), devReqV = parseFloat(inDevice.value);
+        lblNp.innerText = Np; lblNs.innerText = Ns; lblCap.innerText = capUf + " µF";
+
+        const freq = 50, rLoad = 60, C = capUf * 1e-6;
+        const vsPeak = Vp_peak * (Ns / Np);
+        const rectPeak = Math.max(0, vsPeak - 1.4);
+        let vRipple = (rectPeak > 0) ? (rectPeak / (2 * freq * rLoad * C)) : 0;
+        const vMinFiltered = Math.max(0, rectPeak - vRipple);
+        document.getElementById("scope-peak").innerText = rectPeak.toFixed(1) + " V";
+document.getElementById("scope-ripple").innerText = vRipple.toFixed(2) + " V";
+        let finalDc = devReqV, sysState = 'ok', activeColor = colors.dc;
+
+        // Failure Logic
+        if (vsPeak > devReqV + 15) { sysState = 'fried'; finalDc = 0; activeColor = colors.fail; outStatus.innerText = "REGULATOR FRIED"; }
+        else if (vMinFiltered < devReqV + 2) { sysState = 'dropout'; finalDc = Math.max(0, vMinFiltered - 1.5); activeColor = colors.filt; outStatus.innerText = "DROPOUT WARNING"; }
+        else { sysState = 'ok'; finalDc = devReqV; activeColor = colors.dc; outStatus.innerText = "SYSTEM OPTIMAL"; }
+
+        outDc.innerText = finalDc.toFixed(1) + " V"; outDc.style.color = activeColor; outStatus.style.color = activeColor; outRipple.innerText = vRipple.toFixed(2) + "V";
+        let mode = "ALL";
+
+if(activeProbe === "primary") mode = "AC INPUT";
+else if(activeProbe === "secondary") mode = "STEPPED DOWN AC";
+else if(activeProbe === "rect") mode = "RECTIFIED";
+else if(activeProbe === "dc") mode = "DC OUTPUT";
+
+document.getElementById("scope-mode").innerText = mode;
+        if(activeProbe === null){
+
+    document.getElementById("probe-p").innerText = Vp_peak.toFixed(1)+" V";
+    document.getElementById("probe-s").innerText = vsPeak.toFixed(1)+" V";
+    document.getElementById("probe-r").innerText = rectPeak.toFixed(1)+" V";
+    document.getElementById("probe-d").innerText = finalDc.toFixed(1)+" V";
+
+}else{
+
+    document.getElementById("probe-p").innerText = (activeProbe==="primary") ? Vp_peak.toFixed(1)+" V" : "--";
+    document.getElementById("probe-s").innerText = (activeProbe==="secondary") ? vsPeak.toFixed(1)+" V" : "--";
+    document.getElementById("probe-r").innerText = (activeProbe==="rect") ? rectPeak.toFixed(1)+" V" : "--";
+    document.getElementById("probe-d").innerText = (activeProbe==="dc") ? finalDc.toFixed(1)+" V" : "--";
+}
+        drawCircuit(Np, Ns, vsPeak, devReqV, activeColor, sysState);
+        drawScope(rectPeak, finalDc, rLoad * C, activeColor, sysState);
+
+        time += 0.05;
+        requestAnimationFrame(loop);
+    }
+
+    function drawCircuit(Np, Ns, vin, vout, activeColor, sysState) {
+        ctxCirc.save();
+ctxCirc.translate(40, 0);  // shift right
+        ctxCirc.clearRect(0, 0, 950, 320);
+        
+        // --- 1. Transformer ---
+        ctxCirc.strokeStyle = colors.wire; ctxCirc.lineWidth = 2;
+        ctxCirc.beginPath(); ctxCirc.moveTo(20, 120); ctxCirc.lineTo(100, 120); ctxCirc.moveTo(20, 200); ctxCirc.lineTo(100, 200); ctxCirc.stroke();
+        
+        // AC Source
+        ctxCirc.fillStyle = "#111"; ctxCirc.beginPath(); ctxCirc.arc(20, 160, 25, 0, Math.PI*2); ctxCirc.fill(); ctxCirc.stroke();
+        ctxCirc.beginPath(); ctxCirc.strokeStyle = colors.ac;
+        for(let i=0; i<20; i++) { let x=10+i, y=160+6*Math.sin(i*0.3-time); if(i===0) ctxCirc.moveTo(x,y); else ctxCirc.lineTo(x,y); } ctxCirc.stroke();
+
+        // Core
+        ctxCirc.fillStyle = colors.core; ctxCirc.fillRect(110, 80, 80, 160);
+        ctxCirc.fillStyle = "#000"; ctxCirc.fillRect(125, 100, 50, 120);
+        
+        // Coils
+        ctxCirc.strokeStyle = colors.ac; let pW = Math.min(20, Math.floor(Np/100)+2);
+        for(let i=0; i<pW; i++) { ctxCirc.beginPath(); ctxCirc.arc(110, 105+i*(110/pW), 8, -Math.PI/2, Math.PI/2); ctxCirc.stroke(); }
+        ctxCirc.strokeStyle = colors.rect; let sW = Math.min(20, Math.floor(Ns/10)+1);
+        for(let i=0; i<sW; i++) { ctxCirc.beginPath(); ctxCirc.arc(190, 105+i*(110/sW), 8, Math.PI/2, -Math.PI/2); ctxCirc.stroke(); }
+
+        // --- 2. Bridge Rectifier (Diamond) ---
+        let rx=280, ry=160;
+        ctxCirc.strokeStyle = colors.wire; ctxCirc.beginPath(); ctxCirc.moveTo(190, 120); ctxCirc.lineTo(rx-20, 120); ctxCirc.moveTo(190, 200); ctxCirc.lineTo(rx-20, 200); ctxCirc.stroke();
+        
+        ctxCirc.beginPath(); ctxCirc.moveTo(rx, ry-40); ctxCirc.lineTo(rx+40, ry); ctxCirc.lineTo(rx, ry+40); ctxCirc.lineTo(rx-40, ry); ctxCirc.closePath(); ctxCirc.stroke();
+        // Diodes
+        [[rx-20,ry-20,0.8], [rx+20,ry-20,-0.8], [rx-20,ry+20,0.8], [rx+20,ry+20,-0.8]].forEach(d => {
+            ctxCirc.save();
+            ctxCirc.translate(d[0], d[1]); ctxCirc.rotate(d[2]);
+            ctxCirc.fillStyle=colors.rect; ctxCirc.beginPath(); ctxCirc.moveTo(-6,-6); ctxCirc.lineTo(6,0); ctxCirc.lineTo(-6,6); ctxCirc.fill();
+            ctxCirc.strokeStyle=colors.rect; ctxCirc.beginPath(); ctxCirc.moveTo(6,-6); ctxCirc.lineTo(6,6); ctxCirc.stroke(); ctxCirc.restore();
+        });
+
+        // --- 3. Filter Capacitor ---
+        ctxCirc.strokeStyle = colors.rect; ctxCirc.beginPath(); ctxCirc.moveTo(rx+40, ry); ctxCirc.lineTo(440, ry); ctxCirc.lineTo(440, 120); ctxCirc.stroke();
+        ctxCirc.strokeStyle = colors.filt; ctxCirc.lineWidth = 4;
+        ctxCirc.beginPath(); ctxCirc.moveTo(415, 120); ctxCirc.lineTo(465, 120); ctxCirc.stroke();
+        ctxCirc.beginPath(); ctxCirc.arc(440, 135, 25, 1.2*Math.PI, 1.8*Math.PI, true); ctxCirc.stroke();
+        ctxCirc.lineWidth = 2; ctxCirc.strokeStyle = colors.wire; ctxCirc.beginPath(); ctxCirc.moveTo(440, 150); ctxCirc.lineTo(440, 260); ctxCirc.stroke();
+
+        // --- 4. Regulator (TO-220) ---
+        let tx = 560, ty = 100;
+        ctxCirc.fillStyle = (sysState==='fried')?"#422":"#111"; ctxCirc.shadowBlur=(vin-vout>12)?20:0; ctxCirc.shadowColor="red";
+        ctxCirc.fillRect(tx, ty, 45, 60); ctxCirc.fillStyle="#666"; ctxCirc.fillRect(tx+5, ty-15, 35, 15); ctxCirc.shadowBlur=0;
+        // Pins
+        ctxCirc.strokeStyle="#aaa"; ctxCirc.beginPath(); 
+        ctxCirc.moveTo(tx+10, ty+60); ctxCirc.lineTo(tx+10, ty+80); // In
+        ctxCirc.moveTo(tx+22, ty+60); ctxCirc.lineTo(tx+22, ty+160); // Gnd
+        ctxCirc.moveTo(tx+35, ty+60); ctxCirc.lineTo(tx+35, ty+80); // Out
+        ctxCirc.stroke();
+        ctxCirc.fillStyle="white"; ctxCirc.font="10px monospace"; ctxCirc.fillText("78XX", tx+10, ty+35);
+
+        // --- 5. Output & Gnd ---
+        ctxCirc.strokeStyle = activeColor; ctxCirc.lineWidth=3; ctxCirc.beginPath(); ctxCirc.moveTo(tx+35, ty+80); ctxCirc.lineTo(760, 80); ctxCirc.lineTo(760, 110); ctxCirc.stroke();
+        ctxCirc.strokeStyle = colors.wire; ctxCirc.lineWidth=2; ctxCirc.beginPath(); ctxCirc.moveTo(rx-40, ry); ctxCirc.lineTo(rx-40, 260); ctxCirc.lineTo(810, 260); ctxCirc.lineTo(810, 210); ctxCirc.stroke();
+
+        // Load
+        ctxCirc.fillStyle="#1e1e2e"; ctxCirc.fillRect(720, 110, 180, 100); ctxCirc.strokeStyle=activeColor; ctxCirc.strokeRect(720, 110, 180, 100);
+        ctxCirc.fillStyle="white"; ctxCirc.font="bold 14px sans-serif"; ctxCirc.fillText("DOMESTIC DEVICE", 755, 160);
+    for (let key in probeNodes) {
+    let n = probeNodes[key];
+
+    ctxCirc.beginPath();
+    ctxCirc.arc(n.x, n.y, 4, 0, Math.PI * 2);
+    ctxCirc.fillStyle = (activeProbe === key) ? "#4ade80" : "#aaa";
+    ctxCirc.fill();
+
+    if(activeProbe === key){
+        ctxCirc.beginPath();
+        ctxCirc.arc(n.x, n.y, 10, 0, Math.PI * 2);
+        ctxCirc.strokeStyle = "#4ade80";
+        ctxCirc.lineWidth = 2;
+        ctxCirc.stroke();
+    }
+}
+ctxCirc.restore();
+    }
+
+    function drawScope(rectP, finalDc, tau, activeColor, sysState) {
+    ctxScope.clearRect(0, 0, 950, 220);
+
+    let centerY = 180;
+    let scale = 3.5;
+
+    // GRID
+    ctxScope.strokeStyle = "#111";
+    for (let x = 0; x < 950; x += 50) {
+        ctxScope.beginPath();
+        ctxScope.moveTo(x, 0);
+        ctxScope.lineTo(x, 220);
+        ctxScope.stroke();
+    }
+    for (let y = 0; y < 220; y += 40) {
+        ctxScope.beginPath();
+        ctxScope.moveTo(0, y);
+        ctxScope.lineTo(950, y);
+        ctxScope.stroke();
+    }
+
+    // BASE AXIS
+    ctxScope.strokeStyle = "#333";
+    ctxScope.beginPath();
+    ctxScope.moveTo(0, centerY);
+    ctxScope.lineTo(950, centerY);
+    ctxScope.stroke();
+
+    // --- RECTIFIED ---
+    if (chkRect.checked) {
+        ctxScope.strokeStyle = colors.rect;
+        ctxScope.lineWidth = 2;
+        ctxScope.shadowBlur = 8;
+        ctxScope.shadowColor = colors.rect;
+
+        ctxScope.beginPath();
+        for (let x = 0; x < 950; x++) {
+            let t = time + (x * 0.03);
+            let y = centerY - (Math.abs(rectP * Math.sin(t)) * scale);
+            if (x === 0) ctxScope.moveTo(x, y);
+            else ctxScope.lineTo(x, y);
+        }
+        ctxScope.stroke();
+        ctxScope.shadowBlur = 0;
+    }
+
+    // --- FILTERED ---
+    if (chkFilt.checked) {
+        ctxScope.strokeStyle = colors.filt;
+        ctxScope.lineWidth = 2;
+
+        ctxScope.beginPath();
+        for (let x = 0; x < 950; x++) {
+            let t = time + (x * 0.03);
+            let p = t % Math.PI;
+
+            let val = Math.max(
+                rectP * Math.exp(-p / (tau * 80)),
+                Math.abs(rectP * Math.sin(t))
+            );
+
+            let y = centerY - (val * scale);
+            if (x === 0) ctxScope.moveTo(x, y);
+            else ctxScope.lineTo(x, y);
+        }
+        ctxScope.stroke();
+    }
+
+    // --- DC OUTPUT ---
+    if (chkDc.checked) {
+        ctxScope.strokeStyle = activeColor;
+        ctxScope.lineWidth = 3;
+        ctxScope.shadowBlur = 10;
+        ctxScope.shadowColor = activeColor;
+
+        ctxScope.beginPath();
+        for (let x = 0; x < 950; x++) {
+            let val = (sysState === 'fried') ? 0 : finalDc;
+            let y = centerY - (val * scale);
+            if (x === 0) ctxScope.moveTo(x, y);
+            else ctxScope.lineTo(x, y);
+        }
+        ctxScope.stroke();
+        ctxScope.shadowBlur = 0;
+    }
+
+    // LABELS
+    ctxScope.fillStyle = "#888";
+    ctxScope.font = "12px sans-serif";
+    ctxScope.fillText("Rectified", 10, 20);
+    ctxScope.fillText("Filtered", 10, 35);
+    ctxScope.fillText("DC Output", 10, 50);
+}
+    loop();
+</script>
+</body>
+</html>
